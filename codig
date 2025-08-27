@@ -1,0 +1,248 @@
+import { useState, useEffect } from "react";
+import { initializeApp } from "firebase/app";
+import { getDatabase, ref, onValue, set } from "firebase/database";
+import { Reorder } from "framer-motion";
+
+// 🔹 Firebase config
+const firebaseConfig = {
+  apiKey: "AIzaSyBxxQO9Ydha4G49FELRTRBoZVJMQl6NTnw",
+  authDomain: "ranquing-parauletes.firebaseapp.com",
+  databaseURL:
+    "https://ranquing-parauletes-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "ranquing-parauletes",
+  storageBucket: "ranquing-parauletes.appspot.com",
+  messagingSenderId: "375574021869",
+  appId: "1:375574021869:web:e128109a588ad967e4eee4",
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+const playersData = [
+  { name: "Pare", color: "#FF7F7F" },
+  { name: "Mare", color: "#7FBFFF" },
+  { name: "Antoni", color: "#FFDF7F" },
+  { name: "Núria", color: "#7FFF7F" },
+];
+
+export default function RankingApp() {
+  const [players, setPlayers] = useState(
+    playersData.map((p) => ({
+      ...p,
+      score: 0,
+      totalPoints: 0,
+      winnersPoints: 0,
+    }))
+  );
+  const [spin, setSpin] = useState(false);
+
+  useEffect(() => {
+    const scoresRef = ref(db, "scores");
+    onValue(scoresRef, (snapshot) => {
+      const data = snapshot.val();
+      if (data) {
+        const updatedPlayers = playersData.map((p) => ({
+          name: p.name,
+          color: p.color,
+          score: data[p.name]?.score || 0,
+          totalPoints: data[p.name]?.totalPoints || 0,
+          winnersPoints: data[p.name]?.winnersPoints || 0,
+        }));
+        setPlayers(updatedPlayers);
+      }
+    });
+  }, []);
+
+  const addPoint = (index) => {
+    const player = players[index];
+    set(ref(db, "scores/" + player.name), {
+      score: player.score + 1,
+      totalPoints: player.totalPoints + 1,
+      winnersPoints: player.winnersPoints,
+    });
+  };
+
+  const resetPoints = () => {
+    setSpin(true);
+    const maxPlayer = players.reduce(
+      (prev, curr) => (curr.score > prev.score ? curr : prev),
+      players[0]
+    );
+    const newWinners = maxPlayer.winnersPoints + 1;
+
+    players.forEach((p) => {
+      set(ref(db, "scores/" + p.name), {
+        score: 0,
+        totalPoints: p.totalPoints,
+        winnersPoints: p.name === maxPlayer.name ? newWinners : p.winnersPoints,
+      });
+    });
+
+    setTimeout(() => setSpin(false), 1000);
+  };
+
+  const sortedPlayers = [...players].sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
+    return b.winnersPoints - a.winnersPoints;
+  });
+
+  return (
+    <div
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "20px",
+        background: "linear-gradient(to bottom right, #FFD1DC, #C7CEEA)",
+        fontFamily: "Poppins, sans-serif",
+      }}
+    >
+      <div
+        style={{ display: "flex", alignItems: "center", marginBottom: "20px" }}
+      >
+        <h1 style={{ fontSize: "2rem", fontWeight: "700", margin: 0 }}>
+          <span
+            style={{ cursor: "pointer" }}
+            onClick={() => {
+              if (window.confirm("Vols reiniciar tots els marcadors a zero?")) {
+                players.forEach((player) => {
+                  set(ref(db, "scores/" + player.name), {
+                    score: 0,
+                    totalPoints: 0,
+                    winnersPoints: 0,
+                  });
+                });
+              }
+            }}
+          >
+            🏆
+          </span>{" "}
+          Ranking Parauletes
+        </h1>
+        <button
+          onClick={resetPoints}
+          style={{
+            marginLeft: "10px",
+            fontSize: "1.5rem",
+            cursor: "pointer",
+            border: "none",
+            background: "transparent",
+            transform: spin ? "rotate(360deg)" : "rotate(0deg)",
+            transition: "transform 1s ease",
+          }}
+        >
+          🔄
+        </button>
+      </div>
+
+      {/* Títols columnes totals i guanyadors */}
+      <div style={{ display: "flex", gap: "10px", marginBottom: "5px" }}>
+        <div style={{ width: "220px" }}></div>
+        <div
+          style={{
+            width: "80px",
+            backgroundColor: "#fff",
+            borderRadius: "10px",
+            textAlign: "center",
+            fontWeight: "700",
+            padding: "5px 0",
+          }}
+        >
+          P.T
+        </div>
+        <div
+          style={{
+            width: "80px",
+            backgroundColor: "#fff",
+            borderRadius: "10px",
+            textAlign: "center",
+            fontWeight: "700",
+            padding: "5px 0",
+          }}
+        >
+          G
+        </div>
+      </div>
+
+      {/* Llista jugadors animada */}
+      <Reorder.Group
+        axis="y"
+        values={sortedPlayers}
+        onReorder={() => {}}
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          gap: "10px",
+          width: "100%",
+          maxWidth: "400px",
+        }}
+      >
+        {sortedPlayers.map((player, i) => (
+          <Reorder.Item
+            key={player.name}
+            value={player}
+            whileTap={{ scale: 1.05 }}
+            layout
+            transition={{ type: "spring", stiffness: 300, damping: 30 }}
+            style={{ display: "flex", gap: "10px", alignItems: "center" }}
+          >
+            {/* Primera columna: rànquing, nom i punts setmana */}
+            <div
+              onClick={() =>
+                addPoint(players.findIndex((p) => p.name === player.name))
+              }
+              style={{
+                display: "flex",
+                flex: 1,
+                justifyContent: "space-between",
+                alignItems: "center",
+                padding: "10px 15px",
+                borderRadius: "15px",
+                backgroundColor: player.color,
+                cursor: "pointer",
+                boxShadow: "0 4px 6px rgba(0,0,0,0.1)",
+              }}
+            >
+              <span style={{ fontWeight: "700" }}>{i + 1}</span>
+              <span style={{ flex: 1, marginLeft: "10px" }}>{player.name}</span>
+              <span style={{ fontWeight: "700" }}>{player.score}</span>
+            </div>
+
+            {/* Segona columna: parauletes totals */}
+            <div
+              style={{
+                width: "80px",
+                textAlign: "center",
+                backgroundColor: "#fff",
+                borderRadius: "10px",
+                padding: "8px 0",
+                fontWeight: "600",
+                boxShadow: "0 2px 4px rgba(0,0,0,0.1)",
+              }}
+            >
+              {player.totalPoints}
+            </div>
+
+            {/* Tercera columna: guanyadors */}
+            <div
+              style={{
+                width: "80px",
+                textAlign: "center",
+                backgroundColor: "#fff",
+                borderRadius: "10px",
+                padding: "8px 0",
+                fontWeight: "600",
+                boxShadow: "0 2px 4px rgba(0,0,0,0.1)",
+              }}
+            >
+              {player.winnersPoints}
+            </div>
+          </Reorder.Item>
+        ))}
+      </Reorder.Group>
+    </div>
+  );
+}
